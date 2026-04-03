@@ -16,7 +16,7 @@ export default function Admin() {
 
   const fetchStats = async () => {
     try {
-      const res = await axios.get('http://localhost:5001/api/admin/stats');
+      const res = await axios.get('/api/admin/stats');
       setStats(res.data);
     } catch (err) {
       console.error(err);
@@ -34,7 +34,7 @@ export default function Admin() {
     setSimLoading(true);
     setSimResult('');
     try {
-      const res = await axios.post('http://localhost:5001/api/simulation/trigger-event', {
+      const res = await axios.post('/api/simulation/trigger-event', {
         eventType: simEvent,
         value: Number(simValue),
         location: simLoc

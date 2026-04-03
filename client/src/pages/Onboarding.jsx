@@ -51,7 +51,7 @@ export default function Onboarding() {
 
     setLoading(true);
     try {
-      const res = await axios.post('http://localhost:5001/api/onboarding', formData);
+      const res = await axios.post('/api/onboarding', formData);
       setWorkerInfo(res.data.worker);
       setPlans(res.data.plans);
       setExplanation(res.data.explanation);
@@ -66,7 +66,7 @@ export default function Onboarding() {
   const selectPlan = async (plan) => {
     setLoading(true);
     try {
-      await axios.post('http://localhost:5001/api/dashboard/subscribe', {
+      await axios.post('/api/dashboard/subscribe', {
         workerId: workerInfo._id,
         planTier: plan.tier,
         weeklyPremium: plan.premium,

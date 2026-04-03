@@ -17,7 +17,7 @@ export default function Dashboard() {
 
   const fetchData = async () => {
     try {
-      const res = await axios.get(`http://localhost:5001/api/dashboard/${workerId}`);
+      const res = await axios.get(`/api/dashboard/${workerId}`);
       if (res.data.success) {
         setData(res.data);
         setLastUpdate(Date.now());
@@ -58,7 +58,7 @@ export default function Dashboard() {
       const types = ['AQI', 'Rainfall', 'Temperature'];
       const type = types[Math.floor(Math.random() * types.length)];
       
-      const res = await axios.post('http://localhost:5001/api/simulation/simulate-worker', {
+      const res = await axios.post('/api/simulation/simulate-worker', {
         workerId,
         type
       });
