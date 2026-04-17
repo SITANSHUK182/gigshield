@@ -8,28 +8,41 @@ router.post('/', async (req, res) => {
   try {
     const { name, phone, platform, location, avgDailyEarnings, workHours } = req.body;
     
-    // Check if worker already exists
-    let worker = await Worker.findOne({ phone });
-    
-    // Calculate accurate score based on exact mathematical requirement
+    // Calculate accurate score based on predictive AI logic
     const liveEnv = await getLiveEnvironment(location);
-    const riskScore = logic.calculateRiskMath(liveEnv);
-    const riskProfile = logic.getRiskProfile(riskScore);
-    const premiumData = logic.getPremium(riskProfile);
-    const aiExplanation = logic.getAiExplanation(liveEnv, riskProfile, premiumData.adj);
     
-    if (worker) {
+    // Existing worker check for history
+    const existingWorker = await Worker.findOne({ phone });
+    let history = null;
+    if (existingWorker && existingWorker.historicalData) {
+      history = existingWorker.historicalData;
+    }
+
+    const modelStatus = await require('../services/mlTrainer').getModelStatus();
+    const aiResult = await logic.predictRisk(liveEnv, history);
+    const riskProfile = logic.getRiskProfile(aiResult.score);
+    const premiumData = logic.getPremium(riskProfile);
+    const aiExplanation = logic.getAiExplanation(liveEnv, modelStatus, aiResult);
+    
+    if (existingWorker) {
+      worker = existingWorker;
       worker.name = name;
       worker.platform = platform;
       worker.location = location;
       worker.avgDailyEarnings = avgDailyEarnings;
       worker.workHours = workHours;
       worker.riskProfile = riskProfile;
+      worker.avgDeliveries = 40; // Hardcoded for fraud test
+      worker.totalDeliveriesToday = 100; // Trigger "High delivery spike" (> 2x)
+      logic.updateWorkerHistory(worker, liveEnv);
       await worker.save();
     } else {
       worker = new Worker({
-        name, phone, platform, location, avgDailyEarnings, workHours, riskProfile
+        name, phone, platform, location, avgDailyEarnings, workHours, riskProfile,
+        avgDeliveries: 40,
+        totalDeliveriesToday: 100
       });
+      logic.updateWorkerHistory(worker, liveEnv);
       await worker.save();
     }
     
@@ -45,7 +58,8 @@ router.post('/', async (req, res) => {
       worker,
       plans,
       explanation: aiExplanation,
-      riskScore: riskScore
+      riskScore: aiResult.score,
+      confidence: aiResult.confidence
     });
     
   } catch (err) {

@@ -21,11 +21,16 @@ router.get('/:workerId', async (req, res) => {
     // Fetch Live Environment Data based on actual location (potentially simulated if overridden)
     const liveEnv = await getLiveEnvironment(worker.location, workerId);
     
-    // Exact strict math calculations
-    const riskScore = logic.calculateRiskMath(liveEnv);
-    const riskProfile = logic.getRiskProfile(riskScore);
+    // Update history for trend analysis
+    logic.updateWorkerHistory(worker, liveEnv);
+    await worker.save();
+
+    // Predictive AI logic / Auto-Retrain check
+    const modelStatus = await require('../services/mlTrainer').getModelStatus();
+    const aiResult = await logic.predictRisk(liveEnv, worker.historicalData);
+    const riskProfile = logic.getRiskProfile(aiResult.score);
     const premiumData = logic.getPremium(riskProfile);
-    const aiExplanation = logic.getAiExplanation(liveEnv, riskProfile, premiumData.adj);
+    const aiExplanation = logic.getAiExplanation(liveEnv, modelStatus, aiResult);
     
     let autoClaimResult = null;
 
@@ -54,25 +59,31 @@ router.get('/:workerId', async (req, res) => {
             createdAt: { $gte: new Date(Date.now() - 3600000) } // 1 hour cooldown
          });
 
-         if (!recentClaim) {
-           const { hourlyRate, hoursLost, payout } = logic.calculateClaimPayoutInfo(worker, 4);
-           const newClaim = new Claim({
-             worker: workerId,
-             policy: policy._id,
-             triggerEvent: activeTrigger.type,
-             triggerValue,
-             payoutAmount: payout,
-             hourlyRate,
-             hoursLost,
-             status: 'Processed',
-             transactionId: `pay_auto_${Math.random().toString(36).substr(2, 9)}`,
-             ruleMatched: `${activeTrigger.type} > ${activeTrigger.threshold}`,
-             isFraudFlagged: false
-           });
-           await newClaim.save();
-           autoClaimResult = newClaim;
-         }
-      }
+          if (!recentClaim) {
+            const { hourlyRate, hoursLost, payout } = logic.calculateClaimPayoutInfo(worker, 4);
+            const recentClaimsCount = await Claim.countDocuments({ 
+              worker: workerId, 
+              createdAt: { $gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) } 
+            });
+            const fraudCheck = await logic.evaluateFraud(worker, payout, liveEnv.city || worker.location, recentClaimsCount);
+            const newClaim = new Claim({
+              worker: workerId,
+              policy: policy._id,
+              triggerEvent: activeTrigger.type,
+              triggerValue,
+              payoutAmount: payout,
+              hourlyRate,
+              hoursLost,
+              status: fraudCheck.status === "APPROVED" ? "Processed" : "Flagged",
+              transactionId: fraudCheck.status === "APPROVED" ? `pay_auto_${Math.random().toString(36).substr(2, 9)}` : null,
+              ruleMatched: `${activeTrigger.type} > ${activeTrigger.threshold}`,
+              isFraudFlagged: fraudCheck.status === "FLAGGED",
+              fraudReason: fraudCheck.reasons.length > 0 ? fraudCheck.reasons.join(", ") : "Suspicious activity detected",
+              fraudScore: fraudCheck.fraudScore
+            });
+            await newClaim.save();
+            autoClaimResult = newClaim;
+          }      }
     }
     
     // IMPORTANT: If simulated trigger is called, activeCoverage premium should be updated visually? 
@@ -83,14 +94,15 @@ router.get('/:workerId', async (req, res) => {
       aqi: liveEnv.aqi,
       temperature: liveEnv.temperature,
       rainfall: liveEnv.rainfall,
-      riskScore,
+      riskScore: aiResult.score,
       riskProfile,
+      confidence: aiResult.confidence,
       source: liveEnv.source
     };
 
-    let nextWeekPrediction = "Stable conditions → Premium likely unchanged";
-    if (riskScore > 60) {
-       nextWeekPrediction = "High disruption expected → Premium may increase";
+    let nextWeekPrediction = "Stable environment predicted → Premium likely unchanged";
+    if (aiResult.score > 60) {
+       nextWeekPrediction = "Adverse trends detected → High risk of disruption";
     }
 
     // Dynamic AI premium calculation explanation

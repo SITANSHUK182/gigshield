@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef } from 'react';
 import { useParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { CloudRain, Wind, Thermometer, Shield as ShieldIcon, AlertCircle, Zap, Brain, TrendingUp, Info, RefreshCw } from 'lucide-react';
+import { CloudRain, Wind, Thermometer, Shield as ShieldIcon, AlertCircle, Zap, Brain, TrendingUp, Info, RefreshCw, Activity, AlertOctagon } from 'lucide-react';
 import axios from 'axios';
 
 export default function Dashboard() {
@@ -203,9 +203,14 @@ export default function Dashboard() {
           </div>
 
           <div className="bg-black/30 p-3 rounded-xl border border-white/5 shadow-inner">
-            <div className="text-[10px] text-gray-500 font-mono mb-2">LIVE SCORE FORMULA:</div>
+            <div className="text-[10px] text-primary-400 font-mono mb-2 flex items-center gap-1">
+              <Activity className="h-3 w-3" /> PREDICTIVE TREND ANALYSIS:
+            </div>
             <div className="text-xs font-mono text-gray-300">
-              score = ({liveEnvironment.aqi}/500*40) + ({liveEnvironment.rainfall}/100*30) + ({liveEnvironment.temperature}/50*30)
+              Trend Status: <span className="text-white capitalize">{liveEnvironment.trend || 'stable'}</span>
+            </div>
+            <div className="text-[10px] text-gray-500 font-mono mt-1">
+              AI Confidence: {liveEnvironment.confidence}%
             </div>
           </div>
         </div>
@@ -308,7 +313,14 @@ export default function Dashboard() {
                     )}
                     
                     {claim.isFraudFlagged && (
-                       <div className="text-sm text-red-300 font-mono bg-red-900/30 inline-block px-3 py-2 rounded">System Flag: {claim.fraudReason}</div>
+                       <div className="space-y-2">
+                         <div className="text-sm text-red-300 font-mono bg-red-900/30 inline-block px-3 py-2 rounded">
+                           System Flag: {claim.fraudReason}
+                         </div>
+                         <div className="text-xs text-red-400 font-bold bg-red-500/10 inline-flex items-center gap-2 px-3 py-1 rounded-full border border-red-500/20">
+                           <AlertOctagon className="h-3 w-3" /> Fraud Score: {claim.fraudScore}/100
+                         </div>
+                       </div>
                     )}
                  </div>
                  

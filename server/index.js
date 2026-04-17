@@ -23,12 +23,14 @@ const onboardingRoutes = require('./routes/onboarding');
 const dashboardRoutes = require('./routes/dashboard');
 const adminRoutes = require('./routes/admin');
 const simulationRoutes = require('./routes/simulation');
+const mlRoutes = require('./routes/ml');
 
 // Use Routes
 app.use('/api/onboarding', onboardingRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/simulation', simulationRoutes);
+app.use('/api/ml', mlRoutes);
 
 
 // Serve static files from the React app
@@ -44,7 +46,7 @@ app.get(/^(?!\/api).*/, (req, res) => {
 
 
 const { MongoMemoryServer } = require('mongodb-memory-server');
-const PORT = process.env.PORT || 5000;
+const PORT = process.env.PORT || 6000;
 
 async function startServer() {
   try {

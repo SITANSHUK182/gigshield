@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
-import { AlertOctagon, TrendingUp, Users, DollarSign, Activity, Settings2 } from 'lucide-react';
+import { AlertOctagon, TrendingUp, Users, DollarSign, Activity, Settings2, Brain, RefreshCw } from 'lucide-react';
 import axios from 'axios';
 
 export default function Admin() {
@@ -13,6 +13,8 @@ export default function Admin() {
   const [simLoc, setSimLoc] = useState('Mumbai');
   const [simLoading, setSimLoading] = useState(false);
   const [simResult, setSimResult] = useState('');
+  const [mlLoading, setMlLoading] = useState(false);
+  const [mlStatus, setMlStatus] = useState(null);
 
   const fetchStats = async () => {
     try {
@@ -24,8 +26,29 @@ export default function Admin() {
     setLoading(false);
   };
 
+  const trainModel = async () => {
+    setMlLoading(true);
+    try {
+      const res = await axios.post('/api/ml/train');
+      setMlStatus(res.data.modelState);
+    } catch (err) {
+      console.error(err);
+    }
+    setMlLoading(false);
+  };
+
+  const fetchMlStatus = async () => {
+    try {
+      const res = await axios.get('/api/ml/status');
+      setMlStatus(res.data.modelState);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
   useEffect(() => {
     fetchStats();
+    fetchMlStatus();
     const interval = setInterval(fetchStats, 10000);
     return () => clearInterval(interval);
   }, []);
@@ -131,6 +154,37 @@ export default function Admin() {
               {simLoading ? 'Triggering...' : 'Force Trigger Event'}
             </button>
             {simResult && <div className="text-sm text-green-400 font-bold mt-2 text-center">{simResult}</div>}
+          </div>
+        </div>
+
+        {/* ML Training Module */}
+        <div className="glass-card p-6 rounded-3xl border border-primary-500/20 bg-gradient-to-b from-surface/50 to-blue-900/10">
+          <div className="flex items-center gap-2 mb-6">
+            <Brain className="h-5 w-5 text-blue-400" />
+            <h2 className="text-lg font-bold">AI Risk ML Training</h2>
+          </div>
+          <div className="space-y-4">
+            <div className="bg-black/30 p-3 rounded-xl border border-white/5">
+              <div className="text-xs text-gray-500 font-mono mb-2">CURRENT MODEL WEIGHTS:</div>
+              {mlStatus ? (
+                <div className="space-y-1">
+                  <div className="flex justify-between text-xs font-mono"><span>AQI:</span><span className="text-white">{(mlStatus.weights.aqi * 100).toFixed(0)}%</span></div>
+                  <div className="flex justify-between text-xs font-mono"><span>Rain:</span><span className="text-white">{(mlStatus.weights.rainfall * 100).toFixed(0)}%</span></div>
+                  <div className="flex justify-between text-xs font-mono"><span>Temp:</span><span className="text-white">{(mlStatus.weights.temperature * 100).toFixed(0)}%</span></div>
+                  <div className="mt-2 pt-2 border-t border-white/10 flex justify-between text-xs font-mono text-blue-400">
+                    <span>Accuracy:</span><span>{(mlStatus.accuracy * 100).toFixed(1)}%</span>
+                  </div>
+                </div>
+              ) : <div className="text-xs text-gray-600">Model not initialized</div>}
+            </div>
+            
+            <button onClick={trainModel} disabled={mlLoading} className="w-full bg-blue-600 hover:bg-blue-500 text-white py-2 rounded-xl font-bold transition-all flex items-center justify-center gap-2">
+              <RefreshCw className={`h-4 w-4 ${mlLoading ? 'animate-spin' : ''}`} />
+              {mlLoading ? 'Retraining Weights...' : 'Perform Global Retraining'}
+            </button>
+            <p className="text-[10px] text-gray-500 text-center uppercase tracking-wider">
+               Recalculates constants based on {mainStats.totalClaims} ledger samples
+            </p>
           </div>
         </div>
 

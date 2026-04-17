@@ -28,27 +28,28 @@ router.post('/simulate-worker', async (req, res) => {
     const trigger = policy.triggers.find(t => t.type === type);
     if (!trigger) return res.json({ success: false, message: 'Trigger type not covered by policy' });
 
-    // Fraud Detection check (2 within 5 mins means >= 1 existing within 5 minutes + current incoming)
-    // Actually the logic says "if 2 claims within 5 minutes -> flag".
-    // Let's count existing claims in last 5 minutes.
-    const fiveMinsAgo = new Date(Date.now() - 5 * 60 * 1000);
-    const recentClaimsCount = await Claim.countDocuments({
-      worker: worker._id,
-      createdAt: { $gte: fiveMinsAgo }
-    });
-
-    let isFraudFlagged = false;
-    let fraudReason = null;
-
-    if (recentClaimsCount >= 1) { // Current + 1 recent = 2 claims
-      isFraudFlagged = true;
-      fraudReason = 'Suspicious activity detected';
+    // FIX: Only allow payout if the simulated value exceeds the threshold
+    if (value <= trigger.threshold) {
+        return res.json({ 
+          success: false, 
+          message: `Conditions not met: ${type} is ${value}, which is below the threshold of ${trigger.threshold}` 
+        });
     }
 
-    // Exact Claim Calculation
-    // payout = hourlyRate × hoursLost
+    // ANALYZE FOR FRAUD PATTERNS
+    const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    const recentClaimsCount = await Claim.countDocuments({
+      worker: worker._id,
+      createdAt: { $gte: sevenDaysAgo }
+    });
+
     const targetHoursLost = 4;
     const { hourlyRate, hoursLost, payout } = logic.calculateClaimPayoutInfo(worker, targetHoursLost);
+
+    // Using the same robust fraud engine as the automation system
+    // FIX: Using the location from request if provided (for mismatch simulation) or fallback to worker location
+    const eventLocation = req.body.location || worker.location;
+    const fraudCheck = await logic.evaluateFraud(worker, payout, eventLocation, recentClaimsCount);
 
     const claim = new Claim({
       worker: worker._id,
@@ -58,11 +59,12 @@ router.post('/simulate-worker', async (req, res) => {
       payoutAmount: payout,
       hourlyRate,
       hoursLost,
-      status: isFraudFlagged ? 'Flagged' : 'Processed',
-      transactionId: `pay_${Math.random().toString(36).substr(2, 9)}`,
+      status: fraudCheck.status === 'APPROVED' ? 'Processed' : 'Flagged',
+      transactionId: fraudCheck.status === 'APPROVED' ? `pay_${Math.random().toString(36).substr(2, 9)}` : null,
       ruleMatched: `${type} > ${trigger.threshold}`,
-      isFraudFlagged,
-      fraudReason
+      isFraudFlagged: fraudCheck.status === 'FLAGGED',
+      fraudReason: fraudCheck.reasons.length > 0 ? fraudCheck.reasons.join(", ") : "Suspicious activity detected",
+      fraudScore: fraudCheck.fraudScore
     });
 
     await claim.save();
@@ -79,10 +81,69 @@ router.post('/simulate-worker', async (req, res) => {
   }
 });
 
-// Admin global trigger (simplified)
+// Admin global trigger (Implemented)
 router.post('/trigger-event', async (req, res) => {
-  // Keeping this stub just so admin panel simulation button doesn't crash
-  res.json({ success: true, claimsCreated: 0, fraudFlags: 0, results: [] });
+  try {
+    const { eventType, value, location } = req.body;
+    
+    // Find all workers with active protection
+    const workers = await Worker.find({ activeCoverage: { $exists: true } });
+    
+    let claimsCreated = 0;
+    let fraudFlags = 0;
+
+    for (const worker of workers) {
+      const policy = await Policy.findById(worker.activeCoverage);
+      if (!policy) continue;
+
+      const trigger = policy.triggers.find(t => t.type === eventType);
+      // If the event value is higher than policy threshold, a claim is triggered
+      if (!trigger || value <= trigger.threshold) continue;
+
+      // ANALYZE FOR FRAUD PATTERNS
+      const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+      const recentClaimsCount = await Claim.countDocuments({
+        worker: worker._id,
+        createdAt: { $gte: sevenDaysAgo }
+      });
+
+      const targetHoursLost = 4;
+      const { hourlyRate, hoursLost, payout } = logic.calculateClaimPayoutInfo(worker, targetHoursLost);
+
+      // CRITICAL: Pass the Admin's event location to evaluate if it matches worker's profile
+      const fraudCheck = await logic.evaluateFraud(worker, payout, location, recentClaimsCount);
+
+      const claim = new Claim({
+        worker: worker._id,
+        policy: policy._id,
+        triggerEvent: eventType,
+        triggerValue: value,
+        payoutAmount: payout,
+        hourlyRate,
+        hoursLost,
+        status: fraudCheck.status === 'APPROVED' ? 'Processed' : 'Flagged',
+        transactionId: fraudCheck.status === 'APPROVED' ? `pay_${Math.random().toString(36).substr(2, 9)}` : null,
+        ruleMatched: `${eventType} > ${trigger.threshold}`,
+        isFraudFlagged: fraudCheck.status === 'FLAGGED',
+        fraudReason: fraudCheck.reasons.length > 0 ? fraudCheck.reasons.join(", ") : "Suspicious activity detected",
+        fraudScore: fraudCheck.fraudScore
+      });
+
+      await claim.save();
+      claimsCreated++;
+      if (claim.isFraudFlagged) fraudFlags++;
+    }
+
+    res.json({ 
+       success: true, 
+       claimsCreated, 
+       fraudFlags, 
+       message: `Global event ${eventType} in ${location} processed.` 
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ success: false, error: 'Server error' });
+  }
 });
 
 module.exports = router;

@@ -16,7 +16,8 @@ const claimSchema = new mongoose.Schema({
   ruleMatched: { type: String }, // e.g. "AQI > 300"
   
   isFraudFlagged: { type: Boolean, default: false },
-  fraudReason: { type: String }
+  fraudReason: { type: String },
+  fraudScore: { type: Number, default: 0 }
 }, { timestamps: true });
 
 module.exports = mongoose.model('Claim', claimSchema);
